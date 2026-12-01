@@ -63,6 +63,19 @@ Cargo installs the tool in `$CARGO_HOME/bin`, or `$HOME/.cargo/bin` by default. 
 
 If you prefer not to install it, run `cargo build --release --locked` and replace `mset` in the commands below with `./target/release/mset`.
 
+## Update Mihomo and mset
+
+```bash
+mset update-core                          # Download the latest stable Mihomo core
+mset update-core --dir ./mihomo-local     # Update a custom installation
+mset update-core --release v1.19.34       # Install a specific core release
+mset self-update                          # Update the mset executable itself
+```
+
+`update-core` replaces the installed binary and preserves the configuration. A running instance switches versions on its next restart. For an instance managed by mset, run `mset restart` with the same `--dir` if applicable. On Linux, preserving existing TUN file capabilities may require running the update with sudo and an explicit `--dir` pointing to the original installation.
+
+`self-update` checks the archive's SHA-256 checksum and uses `tar` to extract the executable. It requires write access to the directory containing the current mset executable. For a root-owned installation at `/usr/local/bin/mset`, run `sudo /usr/local/bin/mset self-update`. Both commands require access to GitHub Releases.
+
 ## Download, configure, and start Mihomo
 
 Automatic installation supports Linux and macOS on x86_64 and ARM64. It downloads the matching core from the official MetaCubeX/mihomo GitHub Releases. Access to GitHub is required; sudo is not needed for setup.

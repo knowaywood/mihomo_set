@@ -4,9 +4,11 @@ mod cmds;
 mod daemon;
 mod errors;
 mod install;
+mod release;
 mod state;
 mod tun;
 mod ui;
+mod update;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
@@ -50,6 +52,19 @@ enum Cmd {
         #[arg(long, default_value_t = 7890, value_parser = clap::value_parser!(u16).range(1..))]
         port: u16,
     },
+    /// Update the installed Mihomo core from GitHub Releases
+    #[command(visible_alias = "update-mihomo")]
+    UpdateCore {
+        /// Mihomo installation directory (default: ~/.config/mihomo)
+        #[arg(long)]
+        dir: Option<std::path::PathBuf>,
+        /// Official release tag; defaults to the latest stable release
+        #[arg(long)]
+        release: Option<String>,
+    },
+    /// Update this mset executable to the latest stable release
+    #[command(visible_alias = "update-mset")]
+    SelfUpdate,
     /// Validate configuration and start Mihomo in the background
     Start {
         #[arg(long)]
@@ -164,6 +179,8 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             return install::setup(dir, subscription, release, port, cli.secret);
         }
+        Cmd::UpdateCore { dir, release } => return daemon::update_core(dir, release),
+        Cmd::SelfUpdate => return update::mset(),
         Cmd::Tun {
             state: Some(TunState::On),
             dir,
@@ -181,9 +198,12 @@ fn run(cli: Cli) -> Result<()> {
     };
     let c = cfg::resolve(cli.api, cli.secret)?;
     match cli.cmd {
-        Cmd::Setup { .. } | Cmd::Start { .. } | Cmd::Stop { .. } | Cmd::Restart { .. } => {
-            unreachable!()
-        }
+        Cmd::Setup { .. }
+        | Cmd::UpdateCore { .. }
+        | Cmd::SelfUpdate
+        | Cmd::Start { .. }
+        | Cmd::Stop { .. }
+        | Cmd::Restart { .. } => unreachable!(),
         Cmd::Proxies { group, all } => cmds::proxies(&c, group.as_deref(), all),
         Cmd::Use { node, group } => {
             cmds::use_node(&c, group.as_deref(), node.as_deref(), &controls)
@@ -229,6 +249,32 @@ fn run(cli: Cli) -> Result<()> {
 #[cfg(test)]
 mod cli_tests {
     use super::*;
+
+    #[test]
+    fn update_commands_parse_with_aliases() {
+        for name in ["update-core", "update-mihomo"] {
+            let cli = Cli::try_parse_from([
+                "mset",
+                name,
+                "--dir",
+                "./custom core",
+                "--release",
+                "v1.19.34",
+            ])
+            .unwrap();
+            assert!(matches!(
+                cli.cmd,
+                Cmd::UpdateCore { dir: Some(dir), release: Some(release) }
+                    if dir == std::path::Path::new("./custom core") && release == "v1.19.34"
+            ));
+        }
+        for name in ["self-update", "update-mset"] {
+            assert!(matches!(
+                Cli::try_parse_from(["mset", name]).unwrap().cmd,
+                Cmd::SelfUpdate
+            ));
+        }
+    }
 
     #[test]
     fn test_and_best_default_to_proxy() {

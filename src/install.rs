@@ -1,11 +1,10 @@
+use crate::release::{MAX_BINARY_SIZE, MIHOMO_REPO, Release, read_limited};
 use anyhow::{Context, Result, bail};
 use flate2::read::GzDecoder;
-use serde_json::Value;
 use std::{
     fs::{self, OpenOptions},
-    io::{Read, Write},
+    io::Write,
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 pub(crate) fn directory(dir: Option<PathBuf>) -> Result<PathBuf> {
@@ -82,7 +81,7 @@ pub fn setup(
     port: u16,
     secret: Option<String>,
 ) -> Result<()> {
-    let target = platform(std::env::consts::OS, std::env::consts::ARCH)?;
+    let target = core_platform()?;
     let dir = directory(dir)?;
     let secret = secret
         .or_else(|| std::env::var("MIHOMO_SECRET").ok())
@@ -96,48 +95,7 @@ pub fn setup(
             dir.display()
         );
     }
-    let endpoint = match release {
-        Some(tag) => format!(
-            "https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/{}",
-            urlencoding::encode(&tag)
-        ),
-        None => "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest".into(),
-    };
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout(Duration::from_secs(300))
-        .build();
-    println!("Looking up official Mihomo release for {target}...");
-    let info: Value = agent
-        .get(&endpoint)
-        .set("User-Agent", "mset")
-        .call()
-        .context("cannot query GitHub release; check network connectivity")?
-        .into_json()?;
-    let tag = info["tag_name"].as_str().context("release has no tag")?;
-    let name = format!("mihomo-{target}-{tag}.gz");
-    let asset = info["assets"]
-        .as_array()
-        .context("release has no assets")?
-        .iter()
-        .find(|a| a["name"].as_str() == Some(&name))
-        .with_context(|| format!("release has no {name}"))?;
-    let url = asset["browser_download_url"]
-        .as_str()
-        .context("asset has no URL")?;
-    if !url.starts_with("https://github.com/MetaCubeX/mihomo/releases/download/") {
-        bail!("unexpected official download URL");
-    }
-    println!("Downloading {name}...");
-    let response = agent.get(url).call().context("failed to download Mihomo")?;
-    let mut bytes = Vec::new();
-    GzDecoder::new(response.into_reader())
-        .take(256 * 1024 * 1024 + 1)
-        .read_to_end(&mut bytes)
-        .context("invalid or incomplete gzip archive")?;
-    if bytes.is_empty() || bytes.len() > 256 * 1024 * 1024 {
-        bail!("invalid binary size");
-    }
+    let (tag, bytes) = download_core(target, release.as_deref())?;
     fs::create_dir_all(&dir)?;
     write_new(&binary, &bytes, true)?;
     if let Err(e) = write_new(&cfg, text.as_bytes(), false) {
@@ -150,6 +108,20 @@ pub fn setup(
         println!("No subscription supplied: configuration uses DIRECT only.");
     }
     Ok(())
+}
+
+pub(crate) fn core_platform() -> Result<&'static str> {
+    platform(std::env::consts::OS, std::env::consts::ARCH)
+}
+
+pub(crate) fn download_core(target: &str, tag: Option<&str>) -> Result<(String, Vec<u8>)> {
+    println!("Looking up official Mihomo release for {target}...");
+    let release = Release::fetch(MIHOMO_REPO, tag)?;
+    let tag = release.tag()?;
+    let compressed = release.download(&format!("mihomo-{target}-{tag}.gz"), false)?;
+    let bytes = read_limited(GzDecoder::new(compressed.as_slice()), MAX_BINARY_SIZE)
+        .context("invalid or incomplete Mihomo gzip archive")?;
+    Ok((tag.to_owned(), bytes))
 }
 
 /// Authorize only the selected Mihomo binary; never run a shell or elevate mset itself.

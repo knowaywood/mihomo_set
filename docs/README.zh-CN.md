@@ -63,6 +63,19 @@ Cargo 会把工具安装到 `$CARGO_HOME/bin`，默认是 `$HOME/.cargo/bin`，�
 
 如果不想安装，也可以执行 `cargo build --release --locked`，并把下文命令中的 `mset` 换成 `./target/release/mset`。
 
+## 更新 Mihomo 和 mset
+
+```bash
+mset update-core                          # 下载最新稳定版 Mihomo 内核
+mset update-core --dir ./mihomo-local     # 更新自定义安装目录
+mset update-core --release v1.19.34       # 安装指定版本的内核
+mset self-update                          # 更新 mset 本身
+```
+
+`update-core` 替换已安装的内核，保留配置文件。运行中的实例在下次重启时切换到新版。对于由 mset 管理的实例，可执行 `mset restart`，自定义安装目录时请加上相同的 `--dir`。在 Linux 上，保留已有的 TUN 文件权限可能需要使用 sudo，并通过 `--dir` 显式指定原安装目录。
+
+`self-update` 校验压缩包的 SHA-256，并使用 `tar` 解包。执行时需要对当前 mset 二进制所在目录有写权限。如果安装在由 root 管理的 `/usr/local/bin/mset`，可执行 `sudo /usr/local/bin/mset self-update`。两个指令均需能访问 GitHub Releases。
+
 ## 下载、配置并启动 Mihomo
 
 自动安装支持 Linux/macOS 的 x86_64、ARM64，从 MetaCubeX/mihomo 官方 GitHub Release 下载适配内核。需要能访问 GitHub；不需要 sudo。

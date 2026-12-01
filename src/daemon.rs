@@ -10,6 +10,9 @@ pub fn stop(dir: Option<PathBuf>) -> Result<()> {
 pub fn restart(dir: Option<PathBuf>, timeout: u64) -> Result<()> {
     run(dir, Action::Restart(timeout))
 }
+pub fn update_core(dir: Option<PathBuf>, release: Option<String>) -> Result<()> {
+    run(dir, Action::UpdateCore(release))
+}
 /// Prepare only a local, mset-managed instance; remote controllers never call this.
 pub(crate) fn prepare_tun(dir: Option<PathBuf>) -> Result<()> {
     run(dir, Action::PrepareTun)
@@ -19,6 +22,7 @@ enum Action {
     Start(u64),
     Stop,
     Restart(u64),
+    UpdateCore(Option<String>),
     PrepareTun,
 }
 
@@ -52,6 +56,7 @@ fn run(dir: Option<PathBuf>, action: Action) -> Result<()> {
         Action::PrepareTun => unix::prepare_tun(&dir),
         Action::Start(timeout) => unix::start(&dir, Duration::from_secs(timeout)),
         Action::Stop => unix::stop(&dir),
+        Action::UpdateCore(release) => crate::update::core(&dir, release.as_deref()),
         Action::Restart(timeout) => {
             unix::validate(&dir, Duration::from_secs(timeout))?;
             unix::stop(&dir)?;
